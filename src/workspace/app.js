@@ -1,6 +1,7 @@
 import {createSheet} from '../editor/sheet.js';
 import {
-  describeFocus, focusEntry, installEditorKeys, observePlacement, sequenceFocus
+  captureScrollAnchor, describeFocus, focusEntry, installEditorKeys, observePlacement,
+  restoreScrollAnchor, sequenceFocus
 } from '../editor/focus.js';
 import {createHandoff} from '../handoff/dialog.js';
 import {createLab} from '../lab/lab.js';
@@ -123,7 +124,9 @@ export function createWorkspace(root, sample, storage) {
 
   function changeLayout(value) {
     if (!session.setPreference('layout', value)) return;
+    const anchor = captureScrollAnchor(sheet.element, sheet.grid);
     sheet.applyAppearance(session);
+    restoreScrollAnchor(sheet.element, sheet.grid, anchor);
     handoff.refresh();
     notice.tell('校样已重新排版');
     inspector.activity.add(value === 'compact' ? '选用紧凑版' : '选用舒展版');

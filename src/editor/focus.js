@@ -76,6 +76,47 @@ export function observePlacement(scroller, grid, entryId) {
   };
 }
 
+function readingTop(scroller) {
+  const sticky = scroller.querySelector('[data-sticky]');
+  return sticky ? sticky.getBoundingClientRect().bottom : scroller.getBoundingClientRect().top;
+}
+
+function firstVisibleCard(grid, top, bottom) {
+  return [...grid.querySelectorAll('[data-proof-card]')].find(node => {
+    const rect = node.getBoundingClientRect();
+    return rect.bottom > top && rect.top < bottom;
+  }) ?? null;
+}
+
+export function captureScrollAnchor(scroller, grid) {
+  const top = readingTop(scroller);
+  const bottom = scroller.getBoundingClientRect().bottom;
+  const focused = document.activeElement;
+  let card = null;
+  if (focused instanceof HTMLElement && grid.contains(focused)) {
+    const candidate = focused.closest('[data-proof-card]');
+    if (candidate) {
+      const rect = candidate.getBoundingClientRect();
+      if (rect.bottom > top && rect.top < bottom) card = candidate;
+    }
+  }
+  card ??= firstVisibleCard(grid, top, bottom);
+  if (!card) return null;
+  return {
+    entryId: card.dataset.proofCard,
+    offset: Math.round((card.getBoundingClientRect().top - top) * 10) / 10
+  };
+}
+
+export function restoreScrollAnchor(scroller, grid, anchor) {
+  if (!anchor) return;
+  const card = [...grid.querySelectorAll('[data-proof-card]')]
+    .find(node => node.dataset.proofCard === anchor.entryId);
+  if (!card) return;
+  const drift = card.getBoundingClientRect().top - readingTop(scroller) - anchor.offset;
+  if (Math.abs(drift) > 1) scroller.scrollTop += drift;
+}
+
 export function installEditorKeys(scroller, callbacks) {
   const onKey = event => {
     const source = event.target;

@@ -17,7 +17,17 @@ function describePagination(records, pages) {
   const distributed = pages.flatMap(page => page.ids);
   const equalLength = records.length === distributed.length;
   const consistent = equalLength && records.every((record, index) => record.id === distributed[index]);
-  return consistent ? '页次顺序与交接条目一致' : '交接条目与页次顺序不一致';
+  if (!consistent) return '交接条目与页次顺序不一致';
+  const crowded = pages.filter(page => page.used > page.capacity && page.ids.length > 1);
+  if (crowded.length) {
+    return '第 ' + crowded.map(page => page.page).join('、') + ' 页超出版式容高，需重排';
+  }
+  const solo = pages.filter(page => page.overflow);
+  if (solo.length) {
+    return '页次顺序与交接条目一致；第 ' + solo.map(page => page.page).join('、') +
+      ' 页为超长条目独占页，未拆分';
+  }
+  return '页次顺序与交接条目一致，各页未超版式容高';
 }
 
 function resourceReview(receipt) {

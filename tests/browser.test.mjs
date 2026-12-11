@@ -25,6 +25,29 @@ test('Chromium 审改、键盘切组、实测、下载与复开', async () => {
     assert.match(await page.locator('[data-lab-report="layout"]').innerText(), /DOM 控件/);
     await page.getByRole('button', {name: '核定切组预算'}).click();
     await page.getByRole('button', {name: '盐度', exact: true}).click();
+    const anchorBefore = await page.evaluate(() => {
+      const scroller = document.querySelector('[data-proof-scroll]');
+      scroller.scrollTop = 1400;
+      const top = scroller.querySelector('[data-sticky]').getBoundingClientRect().bottom;
+      const card = [...document.querySelectorAll('[data-proof-card]')].find(node =>
+        node.getBoundingClientRect().bottom > top
+      );
+      return {id: card.dataset.proofCard, offset: card.getBoundingClientRect().top - top};
+    });
+    await page.getByLabel('校样版式').selectOption('compact');
+    const anchorAfter = await page.evaluate(id => {
+      const scroller = document.querySelector('[data-proof-scroll]');
+      const card = document.querySelector('[data-proof-card="' + id + '"]');
+      const top = scroller.querySelector('[data-sticky]').getBoundingClientRect().bottom;
+      const rect = card.getBoundingClientRect();
+      return {
+        offset: rect.top - top,
+        visible: rect.bottom > top && rect.top < scroller.getBoundingClientRect().bottom
+      };
+    }, anchorBefore.id);
+    assert.ok(anchorAfter.visible, '切版式后锚定条目应在视口内');
+    assert.ok(Math.abs(anchorAfter.offset - anchorBefore.offset) < 24,
+      '切版式后锚定条目相对视口位置应保持：' + anchorBefore.offset + ' → ' + anchorAfter.offset);
     await page.getByRole('button', {name: '交接预览'}).click();
     const downloading = page.waitForEvent('download');
     await page.getByRole('button', {name: '下载交接'}).click();
@@ -33,6 +56,11 @@ test('Chromium 审改、键盘切组、实测、下载与复开', async () => {
     const pack = JSON.parse(bytes.toString('utf8'));
     assert.equal(pack.records.length, 36);
     assert.equal(pack.records[0].fields.find(field => field.name === 'value').proposed, '32.18');
+    assert.equal(pack.settings.layout, 'compact');
+    assert.deepEqual(pack.pages.flatMap(page => page.ids), pack.records.map(record => record.id));
+    assert.ok(pack.pages.some(page => page.ids.length !== 6), '页次不应固定每页六条');
+    assert.ok(pack.pages.every(page => page.used <= page.capacity || page.ids.length === 1),
+      '多条页不应超出版式容高');
     const receiver = await openProof(runtime.browser, runtime.url);
     await receiver.page.getByLabel('交接文件').setInputFiles({
       name: downloaded.suggestedFilename(), mimeType: 'application/json', buffer: bytes

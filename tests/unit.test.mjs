@@ -75,6 +75,54 @@ test('交接包可回读工作值，分页恰好覆盖条目', () => {
   assert.throws(() => readPacket({...packet, proof: {id: 'different'}}, sample), /版次不符/);
 });
 
+test('交接页次按版式容高排布，条目完整且可复核', () => {
+  const session = new ReviewSession(sample);
+  const rows = listRows(session, 'all');
+  const airy = dividePages(rows, 'airy');
+  const compact = dividePages(rows, 'compact');
+  for (const pages of [airy, compact]) {
+    assert.deepEqual(pages.flatMap(page => page.ids), rows.map(row => row.id));
+    for (const page of pages) {
+      assert.ok(page.used <= page.capacity || page.ids.length === 1,
+        '第 ' + page.page + ' 页超容却含多条');
+      assert.equal(page.layout, pages === airy ? 'airy' : 'compact');
+    }
+  }
+  assert.ok(compact.length < airy.length, '紧凑版应比舒展版页数少');
+  assert.ok(airy.some(page => page.ids.length !== 6), '页次不应固定每页六条');
+});
+
+test('长短条目混排时页次不拆条目，长校注推高占页', () => {
+  const session = new ReviewSession(sample);
+  session.update('S05', 'note', '复核记录。'.repeat(480));
+  const rows = listRows(session, 'all');
+  const pages = dividePages(rows, 'airy');
+  const baseline = dividePages(listRows(new ReviewSession(sample), 'all'), 'airy');
+  assert.deepEqual(pages.flatMap(page => page.ids), rows.map(row => row.id));
+  assert.ok(pages.length > baseline.length, '长校注应推高页数');
+  for (const page of pages) {
+    assert.ok(page.used <= page.capacity, '第 ' + page.page + ' 页超容');
+  }
+  const host = pages.find(page => page.ids.includes('S05'));
+  assert.ok(host.ids.length < 3, '长校注条目所在页应少容条目');
+});
+
+test('单条超容时独占一页且不拆条目', () => {
+  const rows = [
+    {id: 'A1', label: '甲', citation: '', fields: []},
+    {id: 'A2', label: '乙', citation: '', fields: [{name: 'note', proposed: '长'.repeat(2400)}]},
+    {id: 'A3', label: '丙', citation: '', fields: []}
+  ];
+  const pages = dividePages(rows, 'airy');
+  assert.deepEqual(pages.flatMap(page => page.ids), ['A1', 'A2', 'A3']);
+  const solo = pages.find(page => page.ids.includes('A2'));
+  assert.deepEqual(solo.ids, ['A2']);
+  assert.equal(solo.overflow, true);
+  assert.ok(solo.used > solo.capacity);
+  assert.deepEqual(pages[0].ids, ['A1']);
+  assert.deepEqual(pages.at(-1).ids, ['A3']);
+});
+
 test('切组预算接受实测列表并汇总，各资源保留可核查体积', () => {
   const samples = [
     {settled: 20, longTasks: []},
